@@ -1,0 +1,632 @@
+
+---
+Problem Set 8: "dada2_metabarcoding-example"
+output: html_document
+R-version: 4.5.1
+date: "2025-11-06"
+---
+
+Step 1. Setup
+First we need to install a number of packages (this will take a few minutes).
+
+Type "yes" when prompted to install from the source packages and "a" for updating all packages that need updates.
+
+{r install packages}
+
+install.packages("tidyverse", repos = "http://cran.us.r-project.org")
+install.packages("vegan", repos = "http://cran.us.r-project.org")
+install.packages("dendextend", repos = "http://cran.us.r-project.org")
+install.packages("viridis", repos = "http://cran.us.r-project.org")
+install.packages("Matrix", repos = "http://cran.us.r-project.org")
+
+Installing/loading the packages:
+if(!require(installr)) { install.packages("installr"); require(installr)} #load / install+load installr
+# Installing pandoc - if you have issues with this, you should still be able to run the code, just not view as well in markdown.
+
+install.packages("pandoc", repos = "http://cran.us.r-project.org")
+pandoc_install("3.1.2")
+
+if (!require("BiocManager", quietly = TRUE))
+  install.packages("BiocManager")
+
+
+bio_pkgs <- c("phyloseq", "DESeq2", "dada2", "decontam")
+BiocManager::install(bio_pkgs)
+BiocManager::install("DECIPHER")
+BiocManager::install("pandoc", force = TRUE)
+
+
+Data Processing with dada2
+First let's set our working directory and run some code to make sure we can run dada2 smoothly.
+
+Set your working directory to the directory where you installed the files.
+setwd("~/Documents/UAF/Teaching/F694_Genomics_Bioinformatics/Problem_sets/2025/Pset8_eDNA_metabarcoding/trimmed_reads")
+
+library(dada2)
+
+{r file prep}
+
+list.files()
+
+#First we're setting a few variables we're going to use ##
+#one with all sample names, by scanning our "samples" file we made earlier
+samples <- scan("samples.txt", what="character")
+
+#one holding the file names of all the forward reads
+forward_reads <- paste0(samples, "_sub_R1_trimmed.fq.gz")
+#and one with the reverse
+reverse_reads <- paste0(samples, "_sub_R2_trimmed.fq.gz")
+
+#and variables holding file names for the forward and reverse filtered reads we're going to generate below
+filtered_forward_reads <- paste0(samples, "_sub_R1_filtered.fq.gz")
+filtered_reverse_reads <- paste0(samples, "_sub_R2_filtered.fq.gz")
+
+Step 2. Quality trimming/filtering
+
+We did a filtering step above with cutadapt (where we eliminated reads that had imperfect or missing primers and those that were shorter than 215 bps or longer than 285), but in DADA2 we'll implement a trimming step as well. Specifically, we will trim reads down based on some quality threshold rather than throwing the read away.
+
+DADA2 provides a helpful plotting function to visualize read quality: plotQualityProfile(). By running this on our variables that hold all of our forward and reverse read filenames, we can generate plots for all samples or for a subset of samples.
+
+{r quality trimming/filtering, echo=TRUE}
+
+#Plot all forward reads
+plotQualityProfile(forward_reads)
+
+#Plot all reverse reads
+plotQualityProfile(reverse_reads)
+
+#Note that these are hard to read (there are a lot of plots on the page! 
+#Plot for a subset of reads:
+plotQualityProfile(reverse_reads[17:20])
+
+#On these plots, the bases are along the x-axis, and the quality score on the y-axis. The black underlying heatmap shows the frequency of each score at each base position, the green line is the mean quality score at that base position, the orange is the median, and the dashed orange lines show the quartiles. The red line at the bottom shows what percentage of reads are that length.
+
+> *Do you notice anything about the forward versus reverse reads? Do some look better than others? ## At what size fragments do the forward and reverse sets maintain a median quality of ~30 or above?*
+
+The difference between a quality score (phred score) of 40 and a quality score of 20 is an expected error rate of 1 in 10,000 vs 1 in 100! In this case, since we have full overlap with these primers and the sequencing performed, we can be pretty conservative and trim these up a bit more. But it's important to think about your primers and the overlap you're going to have. Here, our primers span 515-806 (291 bases), and we cut off the primers which were 39 bps total, so we are expecting to span, nominally, 252 bases. If we trimmed forward and reverse here down to 100 bps each, we would not span those 252 bases and this would cause problems later because we won't be able to merge our forward and reverse reads. Make sure you're considering this based on your data.
+
+We also will set a minimum length to filter out reads that are too short to overlap (by default, this function truncates reads at the first instance of a quality score of 2, this is how we could end up with reads shorter than what we are explicitly trimming them down to).
+
+{r filter_and_trim, echo=T}
+
+#n DADA2, the quality-filtering step is done with the filterAndTrim() function:
+filtered_out <- filterAndTrim(forward_reads, filtered_forward_reads,
+                reverse_reads, filtered_reverse_reads, maxEE=c(2,2),
+                rm.phix=TRUE, minLen=175, truncLen=c(250,200))
+
+#Here, the first and third arguments (“forward_reads” and “reverse_reads”) are the variables holding our input files, which are our primer-trimmed output fastq files from cutadapt. The second and fourth are the variables holding the file names of the output forward and reverse seqs from this function.
+
+#maxEE is the quality filtering threshold being applied based on the expected errors and in this case we are saying we want to throw the read away if it is likely to have more than 2 erroneous base calls (we are specifying for both the forward and reverse reads separately).
+
+#rm.phix removes any reads that match the PhiX bacteriophage genome, which is typically added to Illumina sequencing runs for quality monitoring
+
+#minLen is setting the minimum length reads we want to keep after trimming. As mentioned above, the trimming occurring beyond what we set with truncLen is coming from a default setting, truncQ, which is set to 2 unless we specify otherwise, meaning it trims all bases after the first quality score of 2 it comes across in a read.
+
+#An additional filtering default parameter removes any sequences containing any Ns, (maxN), set to 0 by default. 
+
+#truncLen is a parameter that sets the minimum size to trim the forward and reverse reads to in order to keep the quality scores roughly above 30 overall.
+
+The output read files were named in those variables we made above ("filtered_forward_reads" and "filtered_reverse_reads"), so those files were created when we ran the function – we can see them if we run list.files()
+
+We also generated an object in R called "filtered_out", which is a matrix indicating how many reads were included and how many were discarded.
+
+{r filter, echo=T}
+
+class(filtered_out) #matrix array
+
+filtered_out 
+
+
+Let's look at our filtered reads:
+
+{r view filtered reads, echo=T}
+plotQualityProfile(filtered_forward_reads)
+plotQualityProfile(filtered_reverse_reads)
+plotQualityProfile(filtered_reverse_reads[17:20])
+
+>*What do you notice now? Does this look better?*
+
+
+Now we are going to generate an error model by learning the specific error-signature of the dataset. Each sequencing run, even when all goes well, will have its own subtle variations to its error profile. This step tries to assess that for both the forward and reverse reads. It's one of the more computationally intensive steps of the DADA2 workflow.
+
+If you are working on your own system, you can feel free to run the two commands with the multithread=TRUE option set.
+
+{r error model, echo=T}
+#Run for forward and reverse reads and use the multithread=TRUE flag to use multiple cores on your PC. This might take ~15-30 min to run. It ran in a few seconds on my MacBookPro (10 cores and 32GB memory)
+err_forward_reads <- learnErrors(filtered_forward_reads, multithread=TRUE)
+err_reverse_reads <- learnErrors(filtered_reverse_reads, multithread=TRUE)
+
+#Now plot the errors
+plotErrors(err_forward_reads, nominalQ=TRUE)
+plotErrors(err_reverse_reads, nominalQ=TRUE)
+
+In these error plots, the red line is what is expected based on the quality score, the black line represents the estimate, and the black dots represent the observed. Generally speaking, you want the observed (black dots) to track well with the estimated (black line). You can try to improve this by increasing the number of bases the function is using (default 100 million).
+
+Step 3. Dereplication
+
+Dereplication is a common step in many amplicon processing workflows. Instead of keeping 100 identical sequences and doing all downstream processing to all 100, you can keep/process one of them, and just attach the number 100 to it. When DADA2 dereplicates sequences, it also generates a new quality-score profile of each unique sequence based on the average quality scores of each base of all of the sequences that were replicates of it.
+
+Dereplication is performed as a standard part of dada2 if the command is given filenames, but we are doing it separately here.
+
+{r Dereplication, echo=T}
+
+derep_forward <- derepFastq(filtered_forward_reads, verbose=TRUE)
+names(derep_forward) <- samples # the sample names in these objects are initially the file names of the samples, this sets them to the sample names for the rest of the workflow
+derep_reverse <- derepFastq(filtered_reverse_reads, verbose=TRUE)
+names(derep_reverse) <- samples
+
+
+Step 4. Inferring ASVs (amplicon sequence variants)
+
+Now we are going to infer true biological sequences (ASVs)! DADA2 does this by incorporating the consensus quality profiles and abundances of each unique sequence, and then figuring out if each sequence is more likely to be of biological origin or more likely to be spurious.
+
+This step can be run on individual samples, which is the least computationally intensive manner, or on all samples together, which increases the function's ability to resolve low-abundance ASVs.
+
+Imagine Sample A has 10,000 copies of sequence Z, and Sample B has 1 copy of sequence Z. Sequence Z would likely be filtered out of Sample B even though it was a "true" singleton among perhaps thousands of spurious singletons we needed to remove. Because running all samples together on large datasets can become impractical computationally, the developers also added a way to try to combine the best of both worlds they refer to as pseudo-pooling. This provides a way to tell Sample B from the above example that sequence Z is legit.
+
+In many cases, especially when samples are repeatedly drawn from the same source, pseudo-pooling can provide a more accurate description of ASVs at very low frequencies (e.g. present in 1-5 reads per sample).
+
+That being said, however, dada2 notes that independent sample inference is still very accurate, and is less prone to reporting certain types of false-positives, such as contaminants, that are present at very low frequencies across many samples and that the pooling mode tends to detect. So do what is best for your data and study design! There are no one-size-fits-all solutions in bioinformatics!
+
+Step 5. Pseudo-pooling
+
+{r pseudo-pooling, echo=T}
+
+dada_forward <- dada(derep_forward, err=err_forward_reads, pool="pseudo", multithread=TRUE)
+
+dada_reverse <- dada(derep_reverse, err=err_reverse_reads, pool="pseudo", multithread=TRUE)
+
+
+
+Step 6. Merging forward and reverse reads
+
+Now DADA2 merges the forward and reverse ASVs to reconstruct our full target amplicon requiring the overlapping region to be identical between the two. By default it requires that at least 12 bps overlap, but in our case the overlap should be much greater. If you remember above we trimmed the forward reads to 250 and the reverse to 200, and our primers were 515f–806r. After cutting off the primers we're expecting a typical amplicon size of around 260 bases, so our typical overlap should be up around 190.
+
+We will also set the trimOverhang option to TRUE in case any of our reads go passed their opposite primers (which we do not expect based on our trimming, but is possible due to the region and sequencing method).
+
+{r merging, echo=T}
+
+merged_amplicons <- mergePairs(dada_forward, derep_forward, dada_reverse,
+                    derep_reverse, trimOverhang=TRUE, minOverlap=170)
+
+class(merged_amplicons) # list
+length(merged_amplicons) # 20 elements in this list, one for each of our samples
+names(merged_amplicons) # the names() function gives us the name of each element of the list 
+
+class(merged_amplicons$B1) # each element of the list is a dataframe that can be accessed and manipulated like any ordinary dataframe
+
+names(merged_amplicons$B1) # the names() function on a dataframe gives you the column names
+# "sequence"  "abundance" "forward"   "reverse"   "nmatch"    "nmismatch" "nindel"    "prefer"    "accept"
+
+
+Step 7. Generating a count table
+
+Now we can generate a count table with the makeSequenceTable() function. This is one of the main outputs from processing an amplicon dataset. It is also called an OTU (operational taxonomic unit) matrix.
+
+{r count table, echo=T}
+
+seqtab <- makeSequenceTable(merged_amplicons)
+class(seqtab) # matrix
+dim(seqtab) # 20 2521
+
+
+We can see from the dimensions of the "seqtab" matrix that we have 2521 ASVs in this case. But it's not very friendly to look at in its current form because the actual sequences are our rownames.
+
+Step 8. Chimera identification
+
+Chimeras are DNA sequences caused when multiple transcripts are joined, usually because of artifacts of sequencing. These represent spurious biological variation and so we want to remove any chimeras from the dataset. For example, a chimera can be an artifact of PCR amplification. It occurs when the extension of an amplicon is aborted, and the aborted product functions as a primer in the next PCR cycle.The aborted product anneals to the wrong template and continues to amplify, synthesizing a single sequence sourced from two different templates.
+
+DADA2 identifies likely chimeras by aligning each sequence with those that were recovered in greater abundance and then seeing if there are any lower-abundance sequences that can be made exactly by mixing left and right portions of two of the more-abundant ones. These are then removed:
+
+{r chimeras, echo=T}
+
+seqtab.nochim <- removeBimeraDenovo(seqtab, verbose=T) # Identified 17 bimeras out of 2521 input sequences.
+
+#though we only lost 17 sequences, we don't know if they held a lot in terms of abundance, this is one quick way to look at that by summing the rows of the two tables.
+sum(seqtab.nochim)/sum(seqtab) # 0.9931372 # in this case we barely lost any in terms of abundance
+
+
+
+Step 9. Overview of read counts
+
+The DADA2 tutorial provides an example of a nice, quick way to pull out how many reads were dropped at various points of the pipeline. This can serve as a jumping off point if you're left with too few sequences at the end to help point you towards where you should start digging into where they are being dropped.
+
+{r overview read counts, echo=T}
+
+  # create a function
+getN <- function(x) sum(getUniques(x))
+
+    # make a table
+summary_tab <- data.frame(row.names=samples, dada2_input=filtered_out[,1],
+               filtered=filtered_out[,2], dada_f=sapply(dada_forward, getN),
+               dada_r=sapply(dada_reverse, getN), merged=sapply(merged_amplicons, getN),
+               nonchim=rowSums(seqtab.nochim),
+               final_perc_reads_retained=round(rowSums(seqtab.nochim)/filtered_out[,1]*100, 1))
+
+summary_tab
+
+
+#write out the table and save it as a .tsv file
+write.table(summary_tab, "read-count-tracking.tsv", quote=FALSE, sep="\t", col.names=NA)
+
+>*What is the range of reads retained?*
+
+
+Step 10. Assigning taxonomy
+
+To assign taxonomy, we are going to use the DECIPHER package. To assign taxonomy in metabarcoding or amplicon sequencing, you need a reference database!
+
+There are some DECIPHER-formatted databases available here, which is where the SILVA v138 comes from that we will use below.
+
+Note that this may take ~30 minutes to run on your PC!
+
+{r assign taxonomy, echo=T}
+
+##downloading DECIPHER-formatted SILVA v138 reference database
+#download the "tax-info.RData" file from within the directory you downloaded on Chinook and type: 
+load("tax-info.RData")
+
+The typical standard outputs from amplicon processing are a fasta file, a count table, and a taxonomy table. We can generate those files from your DADA2 objects in R:
+
+{r generate dada2 outputs, echo=T}
+
+  # giving our seq headers more manageable names (ASV_1, ASV_2...)
+asv_seqs <- colnames(seqtab.nochim)
+asv_headers <- vector(dim(seqtab.nochim)[2], mode="character")
+
+for (i in 1:dim(seqtab.nochim)[2]) {
+    asv_headers[i] <- paste(">ASV", i, sep="_")
+}
+
+#makeand write out a fasta of our final ASV seqs:
+asv_fasta <- c(rbind(asv_headers, asv_seqs))
+write(asv_fasta, "ASVs.fa")
+
+#count table:
+asv_tab <- t(seqtab.nochim)
+row.names(asv_tab) <- sub(">", "", asv_headers)
+write.table(asv_tab, "ASVs_counts.tsv", sep="\t", quote=F, col.names=NA)
+
+#tax table:
+#creating table of taxonomy and setting any that are unclassified as "NA"
+ranks <- c("domain", "phylum", "class", "order", "family", "genus", "species")
+asv_tax <- t(sapply(tax_info, function(x) {
+    m <- match(ranks, x$rank)
+    taxa <- x$taxon[m]
+    taxa[startsWith(taxa, "unclassified_")] <- NA
+    taxa
+    }))
+colnames(asv_tax) <- ranks
+rownames(asv_tax) <- gsub(pattern=">", replacement="", x=asv_headers)
+
+write.table(asv_tax, "ASVs_taxonomy.tsv", sep = "\t", quote=F, col.names=NA)
+
+
+>*Look in your directory. You should see these three new files. #Take a look at the ASVs_counts.tsv file in excel. What do you notice about the blank samples (B1 - B4)?*
+
+
+
+Step 11. Decontamination
+
+To run decontam, we need to supply the count table, currently stored in the "asv_tab" variable, and we need to give it a logical vector that tells it which samples are "blanks".
+
+{r decontamination, echo=T}
+BiocManager::install("decontam")
+library(decontam)
+
+colnames(asv_tab) # our blanks are the first 4 of 20 samples in this case
+vector_for_decontam <- c(rep(TRUE, 4), rep(FALSE, 16))
+
+contam_df <- isContaminant(t(asv_tab), neg=vector_for_decontam)
+
+table(contam_df$contaminant) # identified 6 as contaminants
+
+
+#getting vector holding the identified contaminant IDs
+contam_asvs <- row.names(contam_df[contam_df$contaminant == TRUE, ])
+
+contam_asvs
+
+#What taxa make up these contaminants?
+asv_tax[row.names(asv_tax) %in% contam_asvs, ]
+#(these are common contaminants)
+
+
+Now remove them from our 3 primary outputs and create new files
+
+{r decontamination pt 2, echo=T}
+#make new fasta file
+contam_indices <- which(asv_fasta %in% paste0(">", contam_asvs))
+dont_want <- sort(c(contam_indices, contam_indices + 1))
+asv_fasta_no_contam <- asv_fasta[- dont_want]
+
+#make new count table
+asv_tab_no_contam <- asv_tab[!row.names(asv_tab) %in% contam_asvs, ]
+
+#make new taxonomy table
+asv_tax_no_contam <- asv_tax[!row.names(asv_tax) %in% contam_asvs, ]
+
+##write them to files
+write(asv_fasta_no_contam, "ASVs-no-contam.fa")
+write.table(asv_tab_no_contam, "ASVs_counts-no-contam.tsv",
+            sep="\t", quote=F, col.names=NA)
+write.table(asv_tax_no_contam, "ASVs_taxonomy-no-contam.tsv",
+            sep="\t", quote=F, col.names=NA)
+
+
+This is the end of the processing part! Now let's do some data analysis! Here are a few of the typical types of analyses done with amplicon and metabarcoding data.
+
+
+
+{r load package libraries, echo=T}
+library(tidyverse)
+library(phyloseq)
+library(vegan) 
+library(DESeq2)
+library(dendextend)
+library(viridis)
+
+
+
+Now we will re-read in the files we need, making some adjustments.
+
+{r read in our data, echo=T}
+#Read in the count table. Since we’ve already used decontam to remove likely contaminants, we’re dropping the “blank” samples from our count table, which are the first 4 columns. 
+count_tab <- read.table("ASVs_counts-no-contam.tsv", header=T, row.names=1,
+             check.names=F, sep="\t")[ , -c(1:4)]
+
+tax_tab <- as.matrix(read.table("ASVs_taxonomy-no-contam.tsv", header=T,
+           row.names=1, check.names=F, sep="\t"))
+
+sample_info_tab <- read.table("sample_info.tsv", header=T, row.names=1,
+                   check.names=F, sep="\t")
+  
+#Set the color column to be of type "character", which helps later
+sample_info_tab$color <- as.character(sample_info_tab$color)
+
+#take a look at your sample info table
+sample_info_tab 
+
+The table has the 16 samples as rows and four columns: 1) "temperature" for the temperature of the venting water was where collected 2) "type" indicating if that sample is a blank, water sample, rock, or biofilm 3) a characteristics column called "char" that just serves to distinguish between the main types of rocks (glassy, altered, or carbonate); and 4) "color" (different R colors to be used for plotting)
+
+Step 11. Beta diversity
+
+Beta diversity involves calculating metrics such as distances or dissimilarities based on pairwise comparisons of samples – they don't exist for a single sample, but rather only as metrics that relate samples to each other. We want to generate some exploratory visualizations like ordinations and hierarchical clusterings. These give you a quick overview of how your samples relate to each other and can be a way to check for problems like batch effects.
+
+We're going to use Euclidean distances to generate some exploratory visualizations of our samples. Since differences in sampling depths between samples can influence distance/dissimilarity metrics, we first need to normalize across our samples.
+
+We're going to use a variance stabilizing transformation – which can be done with the DESeq2 package.
+
+{r beta diversity, echo=T}
+#first make a DESeq2 object
+deseq_counts <- DESeqDataSetFromMatrix(count_tab, colData = sample_info_tab, design = ~type) 
+#we have to include the "colData" and "design" arguments because they are required for downstream processing by DESeq2,but for our purpose of simply transforming the data right now, they don't matter
+  
+deseq_counts_vst <- varianceStabilizingTransformation(deseq_counts)
+#NOTE: If you get this error here with your dataset: "Error in estimateSizeFactorsForMatrix(counts(object), locfunc =locfunc, : every gene contains at least one zero, cannot compute log geometric means", that can be because the count table is sparse with many zeroes, which is common with marker-gene surveys. In that case you'd need to use a specific function first that is equipped to deal with that. 
+
+#You could run: deseq_counts <- estimateSizeFactors(deseq_counts, type = "poscounts") followed by the transformation function: deseq_counts_vst <- varianceStabilizingTransformation(deseq_counts)
+
+#Create the transformed table
+vst_trans_count_tab <- assay(deseq_counts_vst)
+
+#Calculate a Euclidean distance matrix
+euc_dist <- dist(t(vst_trans_count_tab))
+
+
+
+Step 12. Hierarchical Clustering
+
+Now let's perform some hierarchical clustering steps with our distance matrix.
+
+{r hierarchical clustering, echo=T}
+
+euc_clust <- hclust(euc_dist, method="ward.D2")
+
+#hclust objects like this can be plotted with the generic plot() function
+plot(euc_clust) 
+ # but changing them to dendrograms makes it easier to color the dendrogram plot by groups, and you can rotate the clusters with the rotate() function of the dendextend package
+
+euc_dend <- as.dendrogram(euc_clust, hang=0.1)
+dend_cols <- as.character(sample_info_tab$color[order.dendrogram(euc_dend)])
+labels_colors(euc_dend) <- dend_cols
+
+plot(euc_dend, ylab="VST Euc. dist.")
+
+>*What do you notice about this pattern?*
+
+
+
+>*Look at the map of sample collection (in the markdown file). Do you see any spatial patterns?*
+
+
+
+Step 13. Ordination
+
+Ordinations provide visualizations of sample-relatedness based on dimension reduction – this is where the 'multidimensional scaling' term (MDS) fits in. The 'dimensions' could be, for instance, whatever you measured in each sample, in our case counts of ASVs. Principle coordinates analysis (PCoA) is a type of multidimensional scaling that operates on dissimilarities or distances.
+
+We're going to generate and plot our PCoA using the package phyloseq.
+
+{r ordination, echo=T}
+
+#making a phyloseq object with transformed table
+vst_count_phy <- otu_table(vst_trans_count_tab, taxa_are_rows=T)
+sample_info_tab_phy <- sample_data(sample_info_tab)
+vst_physeq <- phyloseq(vst_count_phy, sample_info_tab_phy)
+
+#generate and visualize the PCoA with phyloseq
+vst_pcoa <- ordinate(vst_physeq, method="MDS", distance="euclidean")
+eigen_vals <- vst_pcoa$values$Eigenvalues # allows us to scale the axes according to their magnitude of separating apart the samples
+
+plot_ordination(vst_physeq, vst_pcoa, color="char") + 
+    geom_point(size=1) + labs(col="type") + 
+    geom_text(aes(label=rownames(sample_info_tab), hjust=0.3, vjust=-0.4)) + 
+    coord_fixed(sqrt(eigen_vals[2]/eigen_vals[1])) + ggtitle("PCoA") + 
+    scale_color_manual(values=unique(sample_info_tab$color[order(sample_info_tab$char)])) + 
+    theme_bw() + theme(legend.position="none")
+
+
+>*What do you observe here? Does it agree with or disagree with the dendrogram?*
+
+
+
+Step 14. Alpha Diversity
+
+Alpha diversity entails using summary metrics that describe individual samples. It's hard to do with amplicon and metabarcoding data, particularly for microbial communities! For example, it is not okay to use rarefaction curves to estimate total richness of a sample.
+
+We'll be using the rarecurve() function from the package vegan here. Note that vegan expects rows to be samples and observations (our ASVs here) to be columns, which is why we transpose the first table in the command with t().
+
+{r alpha diversity, echo=T}
+
+rarecurve(t(count_tab), step=100, col=sample_info_tab$color, lwd=2, ylab="ASVs", label=F)
+
+
+>*Describe what this plot tells you. What trends do you observe?*
+
+
+
+Step 15. Richness and Diversity
+
+Plot Chao1 richness esimates and Shannon diversity values. Chao1 is a richness estimator (the total number of distinct units in our sample), "distinct units" being ASVs in our case. Shannon's diversity index is a metric of diversity. The term diversity includes "richness" (the total number of our distinct units) and "evenness" (the relative proportions of all of our distinct units). Again, be wary of these metrics. They help contrast the samples but should not be considered "true" values of anything or be compared across studies.
+
+We'll use the phyloseq package, specifically the function plot_richness()
+
+{r richness & diversity, echo=T}
+
+#first, create a phyloseq object using our un-transformed count table
+count_tab_phy <- otu_table(count_tab, taxa_are_rows=T)
+tax_tab_phy <- tax_table(tax_tab)
+
+ASV_physeq <- phyloseq(count_tab_phy, tax_tab_phy, sample_info_tab_phy)
+
+#and now we can call the plot_richness() function on our phyloseq object
+plot_richness(ASV_physeq, color="char", measures=c("Chao1", "Shannon")) + 
+    scale_color_manual(values=unique(sample_info_tab$color[order(sample_info_tab$char)])) +
+    theme_bw() + theme(legend.title = element_blank(), axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1))
+
+>*What do you observe? What conclusions can you draw from this plot?*
+
+
+
+Step 16. Taxonomic summaries
+
+Phyloseq is very useful for parsing things down by taxonomy.
+
+Make a summary of all major taxa proportions across all samples, as well as summaries for just the water samples and just the rock samples. To start, we need to parse our count matrix by taxonomy.
+
+{r taxonomic sumamry, echo=T}
+
+#use phyloseq to make a count table that has summed all ASVs that were in the same phylum
+phyla_counts_tab <- otu_table(tax_glom(ASV_physeq, taxrank="phylum")) 
+
+#make a vector of phyla names to set as row names
+phyla_tax_vec <- as.vector(tax_table(tax_glom(ASV_physeq, taxrank="phylum"))[,"phylum"]) 
+rownames(phyla_counts_tab) <- as.vector(phyla_tax_vec)
+
+#we also have to account for sequences that weren't assigned any taxonomy even at the phylum level 
+#these came into R as 'NAs' in the taxonomy table, but their counts are still in the count table
+#so, we can get that value for each sample by subtracting the column sums of this new table (that has everything that had a phylum assigned to it) from the column sums of the starting count table (that has all representative sequences)
+unclassified_tax_counts <- colSums(count_tab) - colSums(phyla_counts_tab)
+ # we'll add this row to our phylum count table:
+phyla_and_unidentified_counts_tab <- rbind(phyla_counts_tab, "Unclassified"=unclassified_tax_counts)
+
+#now remove the Proteobacteria, so we can next add them back in broken down by class
+temp_major_taxa_counts_tab <- phyla_and_unidentified_counts_tab[!row.names(phyla_and_unidentified_counts_tab) %in% "Proteobacteria", ]
+
+#make count table broken down by class (contains classes beyond the Proteobacteria too at this point)
+class_counts_tab <- otu_table(tax_glom(ASV_physeq, taxrank="class")) 
+
+#make a table that holds the phylum and class level info
+class_tax_phy_tab <- tax_table(tax_glom(ASV_physeq, taxrank="class")) 
+
+phy_tmp_vec <- class_tax_phy_tab[,2]
+class_tmp_vec <- class_tax_phy_tab[,3]
+rows_tmp <- row.names(class_tax_phy_tab)
+class_tax_tab <- data.frame("phylum"=phy_tmp_vec, "class"=class_tmp_vec, row.names = rows_tmp)
+
+#make a vector of just the Proteobacteria classes
+proteo_classes_vec <- as.vector(class_tax_tab[class_tax_tab$phylum == "Proteobacteria", "class"])
+
+#change the row names like above so that they correspond to the taxonomy, rather than an ASV identifier
+rownames(class_counts_tab) <- as.vector(class_tax_tab$class) 
+
+#make a table of the counts of the Proteobacterial classes
+proteo_class_counts_tab <- class_counts_tab[row.names(class_counts_tab) %in% proteo_classes_vec, ] 
+
+#There are also possibly some some sequences that were resolved to the level of Proteobacteria, but not any further, and therefore would be missing from our class table. We can find the sum of them by subtracting the proteo class count table from just the Proteobacteria row from the original phylum-level count table:
+proteo_no_class_annotated_counts <- phyla_and_unidentified_counts_tab[row.names(phyla_and_unidentified_counts_tab) %in% "Proteobacteria", ] - colSums(proteo_class_counts_tab)
+
+#now combine the tables:
+major_taxa_counts_tab <- rbind(temp_major_taxa_counts_tab, proteo_class_counts_tab, "Unresolved_Proteobacteria"=proteo_no_class_annotated_counts)
+
+#to check we didn't miss any other sequences, we can compare the column sums to see if they are the same.
+#if "TRUE", we are good to go.
+identical(colSums(major_taxa_counts_tab), colSums(count_tab)) 
+
+#now generate a proportions table for summarizing:
+major_taxa_proportions_tab <- apply(major_taxa_counts_tab, 2, function(x) x/sum(x)*100)
+
+#if we check the dimensions of this table at this point
+dim(major_taxa_proportions_tab)
+#we see there are currently 42 rows, which might be a little busy for a summary figure
+#many of these taxa make up a very small percentage, so we're going to filter some out
+ # this is a completely arbitrary decision solely to ease visualization and interpretation, entirely up to your data and you. We'll only keep rows (taxa) that make up greater than 5% in any individual sample
+ 
+temp_filt_major_taxa_proportions_tab <- data.frame(major_taxa_proportions_tab[apply(major_taxa_proportions_tab, 1, max) > 5, ])
+
+ # check how many we have that were above this threshold
+dim(temp_filt_major_taxa_proportions_tab) 
+#now we have 12, much more manageable for an overview figure
+
+ # though each of the filtered taxa made up less than 5% alone, together they may add up and should still be included in the overall summary so we're going to add a row called "Other" that keeps track of how much we filtered out (which will also keep our totals at 100%)
+filtered_proportions <- colSums(major_taxa_proportions_tab) - colSums(temp_filt_major_taxa_proportions_tab)
+filt_major_taxa_proportions_tab <- rbind(temp_filt_major_taxa_proportions_tab, "Other"=filtered_proportions)
+
+filt_major_taxa_proportions_tab
+
+
+Now we can make figures with our proportions table! We will use ggplot2 for this.
+
+{r taxonomy figures, echo=T}
+#first let's make a copy of our table that's safe for manipulating
+filt_major_taxa_proportions_tab_for_plot <- filt_major_taxa_proportions_tab
+
+#add a column of the taxa names so that it is within the table, rather than just as row names (this makes working with ggplot easier)
+filt_major_taxa_proportions_tab_for_plot$Major_Taxa <- row.names(filt_major_taxa_proportions_tab_for_plot)
+
+ # now transform the table into narrow, or long, format (also makes plotting easier)
+filt_major_taxa_proportions_tab_for_plot.g <- pivot_longer(filt_major_taxa_proportions_tab_for_plot, !Major_Taxa, names_to = "Sample", values_to = "Proportion") %>% data.frame()
+
+#look at the new table and compare it with the old one
+head(filt_major_taxa_proportions_tab_for_plot.g)
+head(filt_major_taxa_proportions_tab_for_plot)
+  
+#now we want a table with "color" and "characteristics" of each sample to merge into our plotting table so we can use that more easily in our plotting function
+
+#here we're making a new table by pulling what we want from the sample information table
+sample_info_for_merge<-data.frame("Sample"=row.names(sample_info_tab), "char"=sample_info_tab$char, "color"=sample_info_tab$color, stringsAsFactors=F)
+
+#merge this table with the plotting table we just made
+filt_major_taxa_proportions_tab_for_plot.g2 <- merge(filt_major_taxa_proportions_tab_for_plot.g, sample_info_for_merge)
+
+#now we're ready to make some summary figures
+
+#one common way to look at this is with stacked bar charts for each taxon per sample:
+ggplot(filt_major_taxa_proportions_tab_for_plot.g2, aes(x=Sample, y=Proportion, fill=Major_Taxa)) +
+    geom_bar(width=0.6, stat="identity") +
+    theme_bw() +
+    theme(axis.text.x=element_text(angle=90, vjust=0.4, hjust=1), legend.title=element_blank()) +
+    labs(x="Sample", y="% of 16S rRNA gene copies recovered", title="All samples")
+
+Another way to look at your data is using boxplots, where each box is a major taxon, with each point being colored based on its sample type.
+
+{r boxplots, echo=T}
+ggplot(filt_major_taxa_proportions_tab_for_plot.g2, aes(Major_Taxa, Proportion)) +
+    geom_jitter(aes(color=factor(char), shape=factor(char)), size=2, width=0.15, height=0) +
+    scale_color_manual(values=unique(filt_major_taxa_proportions_tab_for_plot.g2$color[order(filt_major_taxa_proportions_tab_for_plot.g2$char)])) +
+    geom_boxplot(fill=NA, outlier.color=NA) + theme_bw() +
+    theme(axis.text.x=element_text(angle=45, hjust=1), legend.title=element_blank()) +
+    labs(x="Major Taxa", y="% of 16S rRNA gene copies recovered", title="All samples")
+
+>*Given all of these plots, draw some final conclusions about the dataset.*
+
