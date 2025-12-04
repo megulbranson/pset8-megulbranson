@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>pset8_metabarcoding_hpc.md</title>
+<meta http-equiv="Content-type" content="text/html;charset=UTF-8">
+
+<style>
+/* https://github.com/microsoft/vscode/blob/master/extensions/markdown-language-features/media/markdown.css */
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+body {
+	font-family: var(--vscode-markdown-font-family, -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Ubuntu", "Droid Sans", sans-serif);
+	font-size: var(--vscode-markdown-font-size, 14px);
+	padding: 0 26px;
+	line-height: var(--vscode-markdown-line-height, 22px);
+	word-wrap: break-word;
+}
+
+#code-csp-warning {
+	position: fixed;
+	top: 0;
+	right: 0;
+	color: white;
+	margin: 16px;
+	text-align: center;
+	font-size: 12px;
+	font-family: sans-serif;
+	background-color:#444444;
+	cursor: pointer;
+	padding: 6px;
+	box-shadow: 1px 1px 1px rgba(0,0,0,.25);
+}
+
+#code-csp-warning:hover {
+	text-decoration: none;
+	background-color:#007acc;
+	box-shadow: 2px 2px 2px rgba(0,0,0,.25);
+}
+
+body.scrollBeyondLastLine {
+	margin-bottom: calc(100vh - 22px);
+}
+
+body.showEditorSelection .code-line {
+	position: relative;
+}
+
+body.showEditorSelection .code-active-line:before,
+body.showEditorSelection .code-line:hover:before {
+	content: "";
+	display: block;
+	position: absolute;
+	top: 0;
+	left: -12px;
+	height: 100%;
+}
+
+body.showEditorSelection li.code-active-line:before,
+body.showEditorSelection li.code-line:hover:before {
+	left: -30px;
+}
+
+.vscode-light.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(0, 0, 0, 0.15);
+}
+
+.vscode-light.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(0, 0, 0, 0.40);
+}
+
+.vscode-light.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+.vscode-dark.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(255, 255, 255, 0.4);
+}
+
+.vscode-dark.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(255, 255, 255, 0.60);
+}
+
+.vscode-dark.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+.vscode-high-contrast.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(255, 160, 0, 0.7);
+}
+
+.vscode-high-contrast.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(255, 160, 0, 1);
+}
+
+.vscode-high-contrast.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+img {
+	max-width: 100%;
+	max-height: 100%;
+}
+
+a {
+	text-decoration: none;
+}
+
+a:hover {
+	text-decoration: underline;
+}
+
+a:focus,
+input:focus,
+select:focus,
+textarea:focus {
+	outline: 1px solid -webkit-focus-ring-color;
+	outline-offset: -1px;
+}
+
+hr {
+	border: 0;
+	height: 2px;
+	border-bottom: 2px solid;
+}
+
+h1 {
+	padding-bottom: 0.3em;
+	line-height: 1.2;
+	border-bottom-width: 1px;
+	border-bottom-style: solid;
+}
+
+h1, h2, h3 {
+	font-weight: normal;
+}
+
+table {
+	border-collapse: collapse;
+}
+
+table > thead > tr > th {
+	text-align: left;
+	border-bottom: 1px solid;
+}
+
+table > thead > tr > th,
+table > thead > tr > td,
+table > tbody > tr > th,
+table > tbody > tr > td {
+	padding: 5px 10px;
+}
+
+table > tbody > tr + tr > td {
+	border-top: 1px solid;
+}
+
+blockquote {
+	margin: 0 7px 0 5px;
+	padding: 0 16px 0 10px;
+	border-left-width: 5px;
+	border-left-style: solid;
+}
+
+code {
+	font-family: Menlo, Monaco, Consolas, "Droid Sans Mono", "Courier New", monospace, "Droid Sans Fallback";
+	font-size: 1em;
+	line-height: 1.357em;
+}
+
+body.wordWrap pre {
+	white-space: pre-wrap;
+}
+
+pre:not(.hljs),
+pre.hljs code > div {
+	padding: 16px;
+	border-radius: 3px;
+	overflow: auto;
+}
+
+pre code {
+	color: var(--vscode-editor-foreground);
+	tab-size: 4;
+}
+
+/** Theming */
+
+.vscode-light pre {
+	background-color: rgba(220, 220, 220, 0.4);
+}
+
+.vscode-dark pre {
+	background-color: rgba(10, 10, 10, 0.4);
+}
+
+.vscode-high-contrast pre {
+	background-color: rgb(0, 0, 0);
+}
+
+.vscode-high-contrast h1 {
+	border-color: rgb(0, 0, 0);
+}
+
+.vscode-light table > thead > tr > th {
+	border-color: rgba(0, 0, 0, 0.69);
+}
+
+.vscode-dark table > thead > tr > th {
+	border-color: rgba(255, 255, 255, 0.69);
+}
+
+.vscode-light h1,
+.vscode-light hr,
+.vscode-light table > tbody > tr + tr > td {
+	border-color: rgba(0, 0, 0, 0.18);
+}
+
+.vscode-dark h1,
+.vscode-dark hr,
+.vscode-dark table > tbody > tr + tr > td {
+	border-color: rgba(255, 255, 255, 0.18);
+}
+
+</style>
+
+<style>
+/* Tomorrow Theme */
+/* http://jmblog.github.com/color-themes-for-google-code-highlightjs */
+/* Original theme - https://github.com/chriskempson/tomorrow-theme */
+
+/* Tomorrow Comment */
+.hljs-comment,
+.hljs-quote {
+	color: #8e908c;
+}
+
+/* Tomorrow Red */
+.hljs-variable,
+.hljs-template-variable,
+.hljs-tag,
+.hljs-name,
+.hljs-selector-id,
+.hljs-selector-class,
+.hljs-regexp,
+.hljs-deletion {
+	color: #c82829;
+}
+
+/* Tomorrow Orange */
+.hljs-number,
+.hljs-built_in,
+.hljs-builtin-name,
+.hljs-literal,
+.hljs-type,
+.hljs-params,
+.hljs-meta,
+.hljs-link {
+	color: #f5871f;
+}
+
+/* Tomorrow Yellow */
+.hljs-attribute {
+	color: #eab700;
+}
+
+/* Tomorrow Green */
+.hljs-string,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-addition {
+	color: #718c00;
+}
+
+/* Tomorrow Blue */
+.hljs-title,
+.hljs-section {
+	color: #4271ae;
+}
+
+/* Tomorrow Purple */
+.hljs-keyword,
+.hljs-selector-tag {
+	color: #8959a8;
+}
+
+.hljs {
+	display: block;
+	overflow-x: auto;
+	color: #4d4d4c;
+	padding: 0.5em;
+}
+
+.hljs-emphasis {
+	font-style: italic;
+}
+
+.hljs-strong {
+	font-weight: bold;
+}
+</style>
+
+<style>
+/*
+ * Markdown PDF CSS
+ */
+
+ body {
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Ubuntu", "Droid Sans", sans-serif, "Meiryo";
+	padding: 0 12px;
+}
+
+pre {
+	background-color: #f8f8f8;
+	border: 1px solid #cccccc;
+	border-radius: 3px;
+	overflow-x: auto;
+	white-space: pre-wrap;
+	overflow-wrap: break-word;
+}
+
+pre:not(.hljs) {
+	padding: 23px;
+	line-height: 19px;
+}
+
+blockquote {
+	background: rgba(127, 127, 127, 0.1);
+	border-color: rgba(0, 122, 204, 0.5);
+}
+
+.emoji {
+	height: 1.4em;
+}
+
+code {
+	font-size: 14px;
+	line-height: 19px;
+}
+
+/* for inline code */
+:not(pre):not(.hljs) > code {
+	color: #C9AE75; /* Change the old color so it seems less like an error */
+	font-size: inherit;
+}
+
+/* Page Break : use <div class="page"/> to insert page break
+-------------------------------------------------------- */
+.page {
+	page-break-after: always;
+}
+
+</style>
+
+<script src="https://unpkg.com/mermaid/dist/mermaid.min.js"></script>
+</head>
+<body>
+  <script>
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: document.body.classList.contains('vscode-dark') || document.body.classList.contains('vscode-high-contrast')
+          ? 'dark'
+          : 'default'
+    });
+  </script>
+<h1 id="problem-set-8-dna-metabarcoding-with-dada2">Problem Set 8: DNA metabarcoding with dada2</h1>
+<p>For this problem set, we're going to build off the publicly available tutorial for <a href="https://benjjneb.github.io/dada2/tutorial.html">dada2</a> and a tutorial created by <a href="https://astrobiomike.github.io/amplicon/dada2_workflow_ex#dada2">Mike Lee</a>.</p>
+<h2 id="the-dataset">The dataset</h2>
+<p>We are going to use a subset of amplicon data published <a href="https://www.frontiersin.org/articles/10.3389/fmicb.2015.01470/full">here</a>.</p>
+<p>These are samples from an underwater mountain ~3 km down at the bottom of the Pacific Ocean that serves as a low-temperature (~5-10°C) hydrothermal venting site. This amplicon dataset was generated from DNA extracted from crushed basalts collected from the mountain with the goal of broadly characterizing the microbial communities of these deep-sea hydrothermal rocks for the first time.</p>
+<p>The sequencing was done on an Illumina MiSeq platform with 2x300 paired-end sequencing using primers targeting the V4 region of the 16S rRNA gene.</p>
+<p>Due to the large size of NGS data, we're going to work with only ~10% of the full dataset!</p>
+<p>There are 20 samples total:</p>
+<ul>
+<li>4 extraction “blanks” (nothing added to DNA extraction kit)</li>
+<li>2 bottom-water samples</li>
+<li>13 rocks</li>
+<li>1 biofilm scraped off a rock</li>
+</ul>
+<p>In the figure below, overlain on the map are the rock sample collection locations. The panes on the right show examples of the 3 distinct types of rocks collected:</p>
+<ol>
+<li>basalts with highly altered, thick outer rinds (&gt;1 cm)</li>
+<li>basalts that were smooth, glassy, thin exteriors (~1-2 mm)</li>
+<li>one calcified carbonate.</li>
+</ol>
+<p><img src="dorado.png" alt="Field Site"></p>
+<h1 id=""></h1>
+<h2 id="workflow">Workflow</h2>
+<p>Here is an overview of the main processing steps we’ll be performing with cutadapt and DADA2:
+<img src="edna_workflow.png" alt="Workflow"></p>
+<p>Finally, we’ll use R to generate regular flat files for the standard desired outputs of amplicon/marker-gene processing:</p>
+<ol>
+<li>a fasta file of our ASVs</li>
+<li>a count table</li>
+<li>a taxonomy table</li>
+</ol>
+<h1 id=""></h1>
+<h2 id="step-1-processing-on-chinook">Step 1: Processing on Chinook</h2>
+<p>dada2 is a program run in R, but before we can transition to R, we have to do some preliminary data processing in Chinook.</p>
+<h1 id=""></h1>
+<h2 id="step-1">Step 1</h2>
+<blockquote>
+<p><strong>Using the 'curl' command, download the required dataset and files to /center1/FISH694/username with the output &quot;dada2_amplicon_ex_workflow.tar.gz&quot;</strong></p>
+</blockquote>
+<pre class="hljs"><code><div>curl -L -o dada2_amplicon_ex_workflow.tar.gz https://ndownloader.figshare.com/files/28773936
+</div></code></pre>
+<blockquote>
+<p><strong>What do the -o and -L flags tell you?</strong></p>
+</blockquote>
+<pre class="hljs"><code><div>
+</div></code></pre>
+<blockquote>
+<p><strong>Next, unzip the tar.gz file and navigate into the new directory (dada2_amplicon_ex_workflow).</strong></p>
+</blockquote>
+<pre class="hljs"><code><div>tar -xzvf dada2_amplicon_ex_workflow.tar.gz
+
+<span class="hljs-comment">#remove the .gz file</span>
+
+</div></code></pre>
+<blockquote>
+<p><strong>Are these samples demultiplexed? How can you tell?</strong></p>
+</blockquote>
+<pre class="hljs"><code><div>
+</div></code></pre>
+<p>Navigate to the directory you just unzipped.</p>
+<h1 id=""></h1>
+<p>Now let's install the program we'll need for adapter trimming, <a href="https://cutadapt.readthedocs.io/en/stable/">cutadapt</a>.</p>
+<h2 id="step-2">Step 2</h2>
+<blockquote>
+<p><strong>Create a mamba environment called 'cutadapt' and install cutadapt</strong>
+<strong>Activate your environment. Which version of cutadapt you are using?</strong></p>
+</blockquote>
+<pre class="hljs"><code><div>
+</div></code></pre>
+<blockquote>
+<p><strong>Finally, take a look at the help page. What is the basic input for paired-end reads?</strong></p>
+</blockquote>
+<pre class="hljs"><code><div>
+</div></code></pre>
+<h1 id=""></h1>
+<p>In your dada2_amplicon_ex_workflow directory there are 20 samples with forward (R1) and reverse (R2) reads with per-base-call quality information, so 40 fastq files (.fq).</p>
+<p>It is often helpful to have a file with all the sample names to use for various downstream analyses. Run the code below to make a text file based on the way these sample names are formatted:</p>
+<pre class="hljs"><code><div>ls *_R1.fq | cut -f1 -d <span class="hljs-string">"_"</span> &gt; samples.txt
+
+<span class="hljs-comment">#Make sure the document was created </span>
+ls
+
+<span class="hljs-comment">#now view the contents</span>
+cat samples.txt
+</div></code></pre>
+<h2 id="step-3-removing-primers-using-cutadapt">Step 3: Removing primers using <a href="https://cutadapt.readthedocs.io/en/stable/_">cutadapt</a>.</h2>
+<p>We need to remove the primers from our samples! The primers used for this run are in the “primers.fa” file in our working directory.</p>
+<blockquote>
+<p><strong>Using awk, take a look at the primers.fa file. How many base pairs are your F and R primres?</strong></p>
+</blockquote>
+<pre class="hljs"><code><div>
+</div></code></pre>
+<p>Cutadapt only operates on one sample at at time, so we’re going to use a bash loop to run it on all of our samples and save a lot of time! If you want to read more, cutadapt has helpful documentation on this <a href="https://cutadapt.readthedocs.io/en/stable/recipes.html#trimming-amplicon-primers-from-paired-end-reads">step</a>.</p>
+<h1 id=""></h1>
+<h2 id="step-4">Step 4</h2>
+<blockquote>
+<p><strong>First look at a couple of your sequences before trimming off the primers:</strong><br>
+<strong>Write the commmand to display only the <em>first two lines</em> of the files B4_sub_R1.fq, B1_sub_R1.fq, B4_sub_R2.fq, and B1_sub_R2.fq</strong></p>
+</blockquote>
+<pre class="hljs"><code><div>
+</div></code></pre>
+<blockquote>
+<p><strong>You should notice that the first 19 base pairs are the same in some of the samples. In which samples are they the same and why?</strong></p>
+</blockquote>
+<pre class="hljs"><code><div>
+</div></code></pre>
+<blockquote>
+<p><strong>In Cutadapt, what is the difference between the -a and -A flags?</strong></p>
+</blockquote>
+<pre class="hljs"><code><div>
+</div></code></pre>
+<blockquote>
+<p><strong>Now run cutadapt with the following flags.</strong></p>
+</blockquote>
+<pre class="hljs"><code><div>cutadapt -a ^GTGCCAGCMGCCGCGGTAA...ATTAGAWACCCBDGTAGTCC \
+         -A ^GGACTACHVGGGTWTCTAAT...TTACCGCGGCKGCTGGCAC \
+         -m 215 -M 285 --discard-untrimmed \
+         -o B4_sub_R1_trimmed.fq -p B4_sub_R2_trimmed.fq \
+         B4_sub_R1.fq B4_sub_R2.fq
+
+<span class="hljs-comment">#-m and -M: The minimum read length (-m) and max ( -M) were based roughly on 10% smaller and bigger than would be expected after trimming the primers. Note that these types of settings will be different for data generated with different sequencing, i.e. not 2x300bp reads, and different primers.</span>
+</div></code></pre>
+<blockquote>
+<p><strong>Do you notice anything odd about the basepairs making up the primers? These are purposeful ambiguous base pairs used in primer design. Check out the <a href="https://www.bioinformatics.org/sms/iupac.html">IUPAC ambiguity codes</a> and explain what bases the following letters code for. Why do you think these codes are used? Provide your answer below.</strong></p>
+</blockquote>
+<pre class="hljs"><code><div>-H: 
+-V: 
+-K: 
+-B:
+-W: 
+-M: 
+</div></code></pre>
+<blockquote>
+<p><strong>What do the other flags mean?</strong></p>
+</blockquote>
+<pre class="hljs"><code><div> 
+</div></code></pre>
+<h1 id=""></h1>
+<p>Type 'ls' and you should see two new files appear: B4_sub_R1_trimmed.fq and B4_sub_R2_trimmed.fq</p>
+<blockquote>
+<p><strong>Type the same command as above to view the first two lines of the trimmed files.</strong>
+<strong>What do you observe now?</strong></p>
+</blockquote>
+<pre class="hljs"><code><div>
+</div></code></pre>
+<p>Note that you only ran 1 sample just now (B4). We are going to use a 'for loop' to run through all of the samples in your directory. Instead of printing everything off onto the terminal window, we are going to redirect the output into a file.</p>
+<pre class="hljs"><code><div><span class="hljs-keyword">for</span> sample <span class="hljs-keyword">in</span> $(cat samples.txt)
+<span class="hljs-keyword">do</span>
+
+    <span class="hljs-built_in">echo</span> <span class="hljs-string">"On sample: <span class="hljs-variable">$sample</span>"</span>
+    
+    cutadapt -a ^GTGCCAGCMGCCGCGGTAA...ATTAGAWACCCBDGTAGTCC \
+             -A ^GGACTACHVGGGTWTCTAAT...TTACCGCGGCKGCTGGCAC \
+             -m 215 -M 285 --discard-untrimmed \
+             -o <span class="hljs-variable">${sample}</span>_sub_R1_trimmed.fq.gz -p <span class="hljs-variable">${sample}</span>_sub_R2_trimmed.fq.gz \
+             <span class="hljs-variable">${sample}</span>_sub_R1.fq <span class="hljs-variable">${sample}</span>_sub_R2.fq \
+             &gt;&gt; cutadapt_primer_trimming_stats.txt 2&gt;&amp;1
+
+<span class="hljs-keyword">done</span>
+</div></code></pre>
+<p>Now, type 'ls' and check out your output:</p>
+<pre class="hljs"><code><div>nano cutadapt_primer_trimming_stats.txt
+</div></code></pre>
+<p><em>NB: Not only is the forward primer (GTGCCAGCAGCCGCGGTAA) trimmed off of the forward read at the start, but the reverse complement of the reverse primer (ATTAGATACCCGGGTAGTCC) is trimmed off of the end.</em></p>
+<p>You can also get a sense of the fraction of reads retained in each sample (column 2) and what fraction of base pairs were retained in each sample (column 3).</p>
+<pre class="hljs"><code><div>paste samples.txt &lt;(grep <span class="hljs-string">"passing"</span> cutadapt_primer_trimming_stats.txt | cut -f3 -d <span class="hljs-string">"("</span> | tr -d <span class="hljs-string">")"</span>) &lt;(grep <span class="hljs-string">"filtered"</span> cutadapt_primer_trimming_stats.txt | cut -f3 -d <span class="hljs-string">"("</span> | tr -d <span class="hljs-string">")"</span>)
+</div></code></pre>
+<h2 id="our-primers-are-removed-now-were-ready-to-switch-to-r">Our primers are removed! Now we're ready to switch to R!</h2>
+<blockquote>
+<p><strong>Download the following from Chinook to a folder on your PC that you can easily call into R or RStudio:</strong></p>
+<ol>
+<li>all trimmed .fq.gz files</li>
+<li>the samples.txt file</li>
+<li>the sample_info.tsv file</li>
+<li>the tax-info.RData file</li>
+</ol>
+</blockquote>
+<pre class="hljs"><code><div>
+</div></code></pre>
+<h1 id=""></h1>
+<p><strong>Continue on with this exercise using the file 'pset8_metabarcoding.Rmd'</strong></p>
+
+</body>
+</html>
