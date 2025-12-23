@@ -40,7 +40,7 @@ Data Processing with dada2
 First let's set our working directory and run some code to make sure we can run dada2 smoothly.
 
 Set your working directory to the directory where you installed the files.
-setwd("~/Documents/UAF/Teaching/F694_Genomics_Bioinformatics/Problem_sets/2025/Pset8_eDNA_metabarcoding/trimmed_reads")
+setwd("/Users/mallory/pset_8/pset8-megulbranson")
 
 library(dada2)
 
@@ -72,16 +72,47 @@ DADA2 provides a helpful plotting function to visualize read quality: plotQualit
 #Plot all forward reads
 plotQualityProfile(forward_reads)
 
+ggsave(
+  "forward_reads_quality_profile.pdf",
+  width = 6,
+  height = 10
+)
+
 #Plot all reverse reads
 plotQualityProfile(reverse_reads)
+
+ggsave(
+  "reverse_reads_quality_profile.pdf",
+  width = 6,
+  height = 10
+)
 
 #Note that these are hard to read (there are a lot of plots on the page! 
 #Plot for a subset of reads:
 plotQualityProfile(reverse_reads[17:20])
 
+ggsave(
+  "reverse_reads_quality_profile_subset.pdf",
+  width = 6,
+  height = 10
+)
+
+plotQualityProfile(forward_reads[17:20])
+
+ggsave(
+  "foward_reads_quality_profile_subset.pdf",
+  width = 6,
+  height = 10
+)
+
 #On these plots, the bases are along the x-axis, and the quality score on the y-axis. The black underlying heatmap shows the frequency of each score at each base position, the green line is the mean quality score at that base position, the orange is the median, and the dashed orange lines show the quartiles. The red line at the bottom shows what percentage of reads are that length.
 
 > *Do you notice anything about the forward versus reverse reads? Do some look better than others? ## At what size fragments do the forward and reverse sets maintain a median quality of ~30 or above?*
+
+The mean quality score (green line) drops earlier on in the reverse reads than the foward reads. The median quality score also jumps around more in the second half of the reverse reads. The general shape and pattern 
+is pretty consistant across the reverse reads, and across the foward reads. However there is some variation in read counts between samples. 
+The median quality score for foward reads stays above 30 until around 240bp, but there is more variability in the reverse reads once they get
+past 200. I would probably cut my reads around 200bp to make sure not to include too much of the variation in the reverse reads.
 
 The difference between a quality score (phred score) of 40 and a quality score of 20 is an expected error rate of 1 in 10,000 vs 1 in 100! In this case, since we have full overlap with these primers and the sequencing performed, we can be pretty conservative and trim these up a bit more. But it's important to think about your primers and the overlap you're going to have. Here, our primers span 515-806 (291 bases), and we cut off the primers which were 39 bps total, so we are expecting to span, nominally, 252 bases. If we trimmed forward and reverse here down to 100 bps each, we would not span those 252 bases and this would cause problems later because we won't be able to merge our forward and reverse reads. Make sure you're considering this based on your data.
 
@@ -121,11 +152,32 @@ Let's look at our filtered reads:
 
 {r view filtered reads, echo=T}
 plotQualityProfile(filtered_forward_reads)
+
+ggsave(
+  "filtered_forward_reads.pdf",
+  width = 6,
+  height = 10
+)
+
 plotQualityProfile(filtered_reverse_reads)
+
+ggsave(
+  "filtered_reverse_reads.pdf",
+  width = 6,
+  height = 10
+)
+
 plotQualityProfile(filtered_reverse_reads[17:20])
+
+ggsave(
+  "filtered_reverse_reads_subset.pdf",
+  width = 6,
+  height = 10
+)
 
 >*What do you notice now? Does this look better?*
 
+The foward reads were trimmed around 250 and reverse around 200. The reads look much more clean.
 
 Now we are going to generate an error model by learning the specific error-signature of the dataset. Each sequencing run, even when all goes well, will have its own subtle variations to its error profile. This step tries to assess that for both the forward and reverse reads. It's one of the more computationally intensive steps of the DADA2 workflow.
 
@@ -138,7 +190,20 @@ err_reverse_reads <- learnErrors(filtered_reverse_reads, multithread=TRUE)
 
 #Now plot the errors
 plotErrors(err_forward_reads, nominalQ=TRUE)
+
+ggsave(
+  "err_forward_reads.pdf",
+  width = 6,
+  height = 10
+)
+
 plotErrors(err_reverse_reads, nominalQ=TRUE)
+
+ggsave(
+  "err_reverse_reads.pdf",
+  width = 6,
+  height = 10
+)
 
 In these error plots, the red line is what is expected based on the quality score, the black line represents the estimate, and the black dots represent the observed. Generally speaking, you want the observed (black dots) to track well with the estimated (black line). You can try to improve this by increasing the number of bases the function is using (default 100 million).
 
@@ -251,6 +316,7 @@ write.table(summary_tab, "read-count-tracking.tsv", quote=FALSE, sep="\t", col.n
 
 >*What is the range of reads retained?*
 
+The range of reads retained is between 67.9 and 90.3 percent.
 
 Step 10. Assigning taxonomy
 
@@ -260,11 +326,26 @@ There are some DECIPHER-formatted databases available here, which is where the S
 
 Note that this may take ~30 minutes to run on your PC!
 
+I had a lot of issues with this section and went to the original tutorial to try and figure out what was wrong.
+I used their code and code from google to download the SILVA reference database. The original tutorial code was fine
+but the url was old or did not work for some other reason.
+
+BiocManager::install("DECIPHER")
+library(DECIPHER)
+ download.file(
++   "https://www2.decipher.codes/data/Downloads/TrainingSets/SILVA_SSU_r138_2_2024.RData",
++   destfile = "SILVA_SSU_r138_2_2024.RData",
++   mode = "wb"
++ )
+load("SILVA_SSU_r138_2_2024.RData")
+dna <- DNAStringSet(getSequences(seqtab.nochim))
+tax_info <- IdTaxa(test=dna, trainingSet=trainingSet, strand="both", processors=NULL)
+
 {r assign taxonomy, echo=T}
 
 ##downloading DECIPHER-formatted SILVA v138 reference database
 #download the "tax-info.RData" file from within the directory you downloaded on Chinook and type: 
-load("tax-info.RData")
+load("tax-info.RData)
 
 The typical standard outputs from amplicon processing are a fasta file, a count table, and a taxonomy table. We can generate those files from your DADA2 objects in R:
 

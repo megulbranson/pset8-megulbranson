@@ -58,6 +58,7 @@ curl -L -o dada2_amplicon_ex_workflow.tar.gz https://ndownloader.figshare.com/fi
 > **What do the -o and -L flags tell you?**
 ```bash
 
+The -o flag allowed us to specify the name that the file would be saved under the file name dada2_amplicon_ex_workflow.tar.gz. The -L allows curl to follow redirects on a website. If the location of the file requires redirecting to download the file, curl will follow the redirect instead of stopping. 
 ```
 
 > **Next, unzip the tar.gz file and navigate into the new directory (dada2_amplicon_ex_workflow).**
@@ -70,7 +71,7 @@ tar -xzvf dada2_amplicon_ex_workflow.tar.gz
 
 >**Are these samples demultiplexed? How can you tell?**
 ```bash
-
+These samples are demultiplexed. There are two files for each sample, instead of one large file. The files are named with the sample name and then R1 or R2, which indicates that there are separate files for each foward read and each revearse read of each sample.
 ```
 
 Navigate to the directory you just unzipped.
@@ -84,9 +85,23 @@ Now let's install the program we'll need for adapter trimming, [cutadapt](https:
 > **Activate your environment. Which version of cutadapt you are using?**   
 ```bash
 
+mamba create --name trimtime cutadapt
+mamba activate trimtime
+cutadapt --version
+
+I am using version 5.2 of cutadapt.
+
 ```
 > **Finally, take a look at the help page. What is the basic input for paired-end reads?**  
 ```bash
+
+The basic imput for paired-end reads is as follows:
+
+cutadapt -a ADAPTER_FWD -A ADAPTER_REV -o out.1.fastq -p out.2.fastq reads.1.fastq reads.2.fastq
+
+-o indicates the output for the first read, and -p indicates the output for the second, paired read. The names for the output files to be written to are listed after -o and -p, and the paired reads are listed last. 
+
+The options for trimming single-end reads are used for the foward reads only (-a (trims 3' adapter), -g (trims 5' adapter), -b (trims adapters found anywhere in the read), and -u (removes a specified number of bases from the begining or end of each read)). The reverse reads are modified using the same options but with uppercase letters (-A, -G, -B, AND -U). 
 
 ```
 
@@ -113,6 +128,23 @@ We need to remove the primers from our samples! The primers used for this run ar
 
 > **Using awk, take a look at the primers.fa file. How many base pairs are your F and R primres?**
 ```bash
+I used https://www.gnu.org/software/gawk/manual/gawk.html to help me with awk.
+
+awk 'NF > 0' primers.fa
+
+# Output:
+# forward_primer
+# GTGCCAGCMGCCGCGGTAA
+# reverse_primer
+# GGACTACHVGGGTWTCTAAT
+# to count the primer lengths with awk instead of 
+# manually I used the following:
+
+awk 'NR==2 {print length($0)}' primers.fa
+awk 'NR==4 {print length($0)}' primers.fa
+
+
+The foward primer is 19bp long and the reverse is 20bp.
 
 ```
 
@@ -123,18 +155,24 @@ Cutadapt only operates on one sample at at time, so we’re going to use a bash 
 ## Step 4
 > **First look at a couple of your sequences before trimming off the primers:**  
 > **Write the commmand to display only the *first two lines* of the files B4_sub_R1.fq and B4_sub_R2.fq**
-```bash
+> Write the commmand to display only the first two lines of the files B4_sub_R1.fq, B1_sub_R1.fq, B4_sub_R2.fq, and B1_sub_R2.fq
+>You should notice that the first 19 base pairs are the same in some of the samples. In which samples are they the same and why?
 
+```bash
+awk 'NR<=2' B4_sub_R1.fq
+awk 'NR<=2' B1_sub_R1.fq
+awk 'NR<=2' B4_sub_R2.fq
+awk 'NR<=2' B1_sub_R2.fq
 ```
 
 >**You should notice that the first 19 base pairs are the same. Why?**
-```bash
-
+```
+The first 19 base pairs of B4_sub_R1.fq and B1_sub_R1.fq match the foward primer, GTGCCAGCMGCCGCGGTAA. The first 19 base pairs of B4_sub_R2.fq and B1_sub_R2.fq match the reverse primer, GGACTACHVGGGTWTCTAAT.
 ```
 
 >**In Cutadapt, what is the difference between the -a and -A flags?**
 ```bash
-
+the -a and -A flags both are used to trim primers from the 3' end. However, the lowercase flags are used only for the foward reads and the capitalized flags are applied to the reverse reads.
 ```
 
 >**Now run cutadapt with the following flags.**
@@ -149,17 +187,19 @@ cutadapt -a ^GTGCCAGCMGCCGCGGTAA...ATTAGAWACCCBDGTAGTCC \
 ```
 >**Do you notice anything odd about the basepairs making up the primers? These are purposeful ambiguous base pairs used in primer design. Check out the [IUPAC ambiguity codes](https://www.bioinformatics.org/sms/iupac.html) and explain what bases the following letters code for. Why do you think these codes are used? Provide your answer below.**
 ```bash
--H: 
--V: 
--K: 
--B:
--W: 
--M: 
+-H: A or C or T
+-V: A or C or G
+-K: G or T
+-B: C or G or T
+-W: A or T
+-M: A or C
+
+These codes mean that the primers used have a mixture of sequences included, which will have different basepairs at the sites where ambiguity codes are listed. This is likely to provide a greater liklihood that the primers will anneal to the correct site before the barcoding region. Since the samples are eDNA and not for a specific species, the primer mixture needs to have various sequences to increase the liklihood that it will anneal to any species found in the environment.
 ```
 
 >**What do the other flags mean?**
 ```bash
- 
+ -o is indicating that the output for the first read will be written to the file name B4_sub_R1_trimmed.fq and -p is the flag for the second read to be written to B4_sub_R2_trimmed.fq.
 ```
 # 
 
@@ -169,6 +209,10 @@ Type 'ls' and you should see two new files appear: B4_sub_R1_trimmed.fq and B4_s
 >**Type the same command as above to view the first two lines of the trimmed files.** 
 > **What do you observe now?**
 ```bash
+awk 'NR<=2' B4_sub_R1_trimmed.fq 
+awk 'NR<=2' B4_sub_R2_trimmed.fq 
+
+Cutadapt trimmed 19 basepairs from the read to remove the primer from the first read, and it trimmed 20 basepairs from the second read. This appears to be correct because the reverse primer was 20bp and the foward primer was 19.
 
 ```
 
@@ -193,6 +237,7 @@ done
 Now, type 'ls' and check out your output:
 ```bash
 nano cutadapt_primer_trimming_stats.txt
+
 ```
 
 *NB: Not only is the forward primer (GTGCCAGCAGCCGCGGTAA) trimmed off of the forward read at the start, but the reverse complement of the reverse primer (ATTAGATACCCGGGTAGTCC) is trimmed off of the end.*
@@ -211,7 +256,14 @@ paste samples.txt <(grep "passing" cutadapt_primer_trimming_stats.txt | cut -f3 
 > 4) the tax-info.RData file
 
 ```bash
+scp megulbranson@chinook04.alaska.edu:/center1/FISH694/megulbranson/dada2_amplicon_ex_workflow/samples.txt .
+scp "megulbranson@chinook04.alaska.edu:/center1/FISH694/megulbranson/dada2_amplicon_ex_workflow/*_trimmed.fq.gz" \
+    .
+scp "megulbranson@chinook04.alaska.edu:/center1/FISH694/megulbranson/dada2_amplicon_ex_workflow/*_trimmed.fq.gz" \
+    .
+scp megulbranson@chinook04.alaska.edu:/center1/FISH694/megulbranson/dada2_amplicon_ex_workflow/sample_info.tsv .
 
+scp megulbranson@chinook04.alaska.edu:/center1/FISH694/megulbranson/dada2_amplicon_ex_workflow/tax-info.RData .
 ```
 #
 
