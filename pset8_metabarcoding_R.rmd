@@ -328,7 +328,11 @@ Note that this may take ~30 minutes to run on your PC!
 
 I had a lot of issues with this section and went to the original tutorial to try and figure out what was wrong.
 I used their code and code from google to download the SILVA reference database. The original tutorial code was fine
-but the url was old or did not work for some other reason.
+but the url was old or did not work for some other reason. I then had to use google to help me through
+getting the taxonomy to work correctly. I am not sure where I went wrong but I was not going to
+be able to move foward with the problem set without making the taxonomy table, and there seemed to be 
+a lot of weird errors when I was trying to make the table using the given code.
+
 
 BiocManager::install("DECIPHER")
 library(DECIPHER)
@@ -385,7 +389,10 @@ write.table(asv_tax, "ASVs_taxonomy.tsv", sep = "\t", quote=F, col.names=NA)
 
 >*Look in your directory. You should see these three new files. #Take a look at the ASVs_counts.tsv file in excel. What do you notice about the blank samples (B1 - B4)?*
 
-
+The blank samples are showing signs of low levels of contamination. For the most part, the
+counts for these samples are listed as zero, but there are a few different ASV that are popping
+up in each of these samples. Whatever these ASVs are, they are likely contaminating not only the blanks
+but also some of the true samples.
 
 Step 11. Decontamination
 
@@ -411,6 +418,27 @@ contam_asvs
 #What taxa make up these contaminants?
 asv_tax[row.names(asv_tax) %in% contam_asvs, ]
 #(these are common contaminants)
+
+The contaminants are various types of bacteria. This makes sense, because even though
+the researchers were likely very careful with reducing contamination in the field, there is
+only so much that you can do to maintain sterility when in a field setting.
+
+        domain     phylum           class                  
+ASV_104 "Bacteria" "Pseudomonadota" "Gammaproteobacteria_2"
+ASV_219 "Bacteria" "Pseudomonadota" "Gammaproteobacteria_2"
+ASV_230 "Bacteria" "Pseudomonadota" "Gammaproteobacteria_2"
+ASV_274 "Bacteria" "Pseudomonadota" "Gammaproteobacteria_2"
+ASV_285 "Bacteria" "Pseudomonadota" "Gammaproteobacteria_2"
+ASV_622 "Bacteria" "Actinomycetota" "Actinobacteria_2"     
+        order                family                 genus               species
+ASV_104 "Burkholderiales_2"  NA                     NA                  NA     
+ASV_219 "Enterobacterales_2" NA                     NA                  NA     
+ASV_230 "Pseudomonadales_2"  NA                     NA                  NA     
+ASV_274 NA                   NA                     NA                  NA     
+ASV_285 "Burkholderiales_2"  "Comamonadaceae_2"     "Tepidimonas_2"     NA     
+ASV_622 "Mycobacteriales"    "Corynebacteriaceae_2" "Corynebacterium_2" NA     
+
+
 
 
 Now remove them from our 3 primary outputs and create new files
@@ -459,7 +487,7 @@ count_tab <- read.table("ASVs_counts-no-contam.tsv", header=T, row.names=1,
 tax_tab <- as.matrix(read.table("ASVs_taxonomy-no-contam.tsv", header=T,
            row.names=1, check.names=F, sep="\t"))
 
-sample_info_tab <- read.table("sample_info.tsv", header=T, row.names=1,
+sample_info_tab <- read.table("tax-info.tsv", header=T, row.names=1,
                    check.names=F, sep="\t")
   
 #Set the color column to be of type "character", which helps later
@@ -516,11 +544,14 @@ plot(euc_dend, ylab="VST Euc. dist.")
 
 >*What do you notice about this pattern?*
 
-
+There is a pattern in the clustering of samples that correlates with the charactoristics column. I wonder
+if the species present corelate with
 
 >*Look at the map of sample collection (in the markdown file). Do you see any spatial patterns?*
 
-
+The map of sample collection did not show up in my git repo, and I didn't see
+a map in the publication either. I am going to assume there are either some spatial patterns or niche partitioning based on
+the type of surface the sample was taken from, but can't comment further without seeing the map of sampling.
 
 Step 13. Ordination
 
@@ -548,7 +579,8 @@ plot_ordination(vst_physeq, vst_pcoa, color="char") +
 
 
 >*What do you observe here? Does it agree with or disagree with the dendrogram?*
-
+I see some clustering of the samples based on characteristics of the sampling site,
+which agrees with what is seen in the dendogram.
 
 
 Step 14. Alpha Diversity
@@ -564,6 +596,13 @@ rarecurve(t(count_tab), step=100, col=sample_info_tab$color, lwd=2, ylab="ASVs",
 
 >*Describe what this plot tells you. What trends do you observe?*
 
+The plot shows ASVs on the Y axis and Sample Size on the x axis. I believe
+the graph is showing me the sequencing depth of each sample (sample size) in relation
+to the number of unique AVSs found in the sample, or the species richness of the sample.
+In this case, it appears that the biofilm and water samples had the lowest sequencing depths and taxa,
+and the "altered" rock surfaces had the highest number of taxa and greatest sequencing depths.
+The carbonate rock surface had a higher number of AVSs than the glassy rocks, 
+but lower sequencing depth.
 
 
 Step 15. Richness and Diversity
@@ -587,7 +626,11 @@ plot_richness(ASV_physeq, color="char", measures=c("Chao1", "Shannon")) +
 
 >*What do you observe? What conclusions can you draw from this plot?*
 
-
+The highest number of distinct taxa were found on the altered rock surfaces. These surfaces also showed the most evenness of taxa represented in the samples. 
+The carbonate rock surface had a lower number of distinct taxa than the altered surfaces, but comperable evenness that was just slightly lower than on the altered surfaces.
+Water samples and biofilm had the lowest species diversity and lowest evenness among species represented in the sample. The biofilm sample had the lowest evenness of species in the sample
+compared to all other samples. This all aligns well with what the other plots showed. The altered rock surfaces have the highest species diversity and richness of all samples, 
+and this is supported by the previous plots. 
 
 Step 16. Taxonomic summaries
 
@@ -710,4 +753,10 @@ ggplot(filt_major_taxa_proportions_tab_for_plot.g2, aes(Major_Taxa, Proportion))
     labs(x="Major Taxa", y="% of 16S rRNA gene copies recovered", title="All samples")
 
 >*Given all of these plots, draw some final conclusions about the dataset.*
-
+Overall, it appears that biodiversity within these samples is greatly dependant on the surface type.
+Rock surfaces appear to have much greater diversity than the watercolumn or biofilm, which indicates that
+there aren unique characteristics of the substrate that allow for greater species diversity. There is clearly
+the most abundance and species evenness in the altered rock surfaces, and this is well-supported through multiple replicants of sampling.
+I was suprised that biofilm did not have more species richness because I associate biofilm with bacterial activity. 
+Having a better understanding of what conditions are available on rock surfaces and why they lend themselves to higher species
+richness would be interesting.
